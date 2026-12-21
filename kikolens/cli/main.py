@@ -1619,7 +1619,7 @@ def analyst(
         turn = bot.ask(question)
     except ValueError as e:
         _fail(e)
-    if turn.report is not None and not turn.report.used_model:
+    if turn.report is not None:
         for note in turn.report.notes:
             console.print(f"[yellow]{note}[/yellow]")
     console.print(turn.text)

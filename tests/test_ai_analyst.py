@@ -220,6 +220,39 @@ def test_offline_plan_picks_by_keywords_and_says_so(sales):
     assert an.plan_offline(sales[["region", "channel"]].assign(n=1.0), "forecast it").steps[0].tool == "autopilot"      # sin fechas no se puede prever
 
 
+def test_the_agent_cannot_finish_without_running_a_tool_so_it_cannot_invent_numbers(sales):
+    fake = {"thought": "easy", "tool": "finish", "answer": "Region A differs significantly (p=0.01)."}
+    script = Script(fake, {"thought": "run one", "tool": "anomalies", "args": {}}, {"thought": "done", "tool": "finish", "answer": "Checked the rows."})
+    report = an.run_agent(sales, "Mann-Whitney between regions", script.llm())
+    assert [s.tool for s in report.steps] == ["anomalies"] and "p=0.01" not in report.answer and "not run any tool" in script.prompts[1]["prompt"]
+    with pytest.raises(LLMError):
+        an.run_agent(sales, "Mann-Whitney", Script(fake, fake, fake).llm())
+
+
+def test_the_agent_says_when_no_tool_can_answer_and_when_it_only_approximates(sales):
+    report = an.run_agent(sales, "Mann-Whitney between regions", Script({"thought": "none fits", "tool": "unsupported", "reason": "there is no rank test"}).llm())
+    assert report.unsupported == "there is no rank test" and not report.steps and report.answer.startswith("KikoLens has no analysis")
+    with pytest.raises(LLMError, match="reason"):
+        an.run_agent(sales, "x", Script(*[{"tool": "unsupported"}] * 3).llm())
+    near = Script({"tool": "anomalies", "args": {}}, {"tool": "finish", "answer": "Some rows are odd.", "exact": False, "limitation": "no rank test exists"})
+    report = an.run_agent(sales, "Mann-Whitney", near.llm())
+    assert report.notes == ["Approximation: no rank test exists"] and not report.unsupported
+
+
+def test_ask_reports_an_unsupported_request_in_both_routes(sales):
+    turn = an.Analyst(sales, Script({"action": "unsupported", "reason": "it needs images"}).llm()).ask("describe the photos")
+    assert turn.action == "unsupported" and "it needs images" in turn.text and turn.figure is None and not turn.error
+    script = Script({"action": "analysis", "goal": "g"}, {"tool": "unsupported", "reason": "no such test"})
+    turn = an.Analyst(sales, script.llm()).ask("Mann-Whitney")
+    assert turn.action == "unsupported" and "no such test" in turn.text and turn.report.unsupported
+
+
+def test_offline_fallback_admits_it_did_not_understand_the_question(sales):
+    report = an.plan_offline(sales, "tell me about this")
+    assert report.steps[0].tool == "autopilot" and any("not an answer to your exact question" in n for n in report.notes)
+    assert not any("exact question" in n for n in an.plan_offline(sales, "any outliers?").notes)
+
+
 # ── Conversación ─────────────────────────────────────────────────────────────
 def test_ask_routes_to_a_chart_and_explains_it(sales):
     script = Script({"action": "chart", "spec": {"kind": "bar", "x": "region", "y": "revenue", "agg": "sum", "title": "Revenue by region"}},

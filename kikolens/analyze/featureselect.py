@@ -10,11 +10,12 @@ import plotly.graph_objects as go
 from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor, RandomForestClassifier, RandomForestRegressor
 from sklearn.feature_selection import mutual_info_classif, mutual_info_regression
 from sklearn.inspection import permutation_importance
-from sklearn.linear_model import LassoCV, LogisticRegression
+from sklearn.linear_model import LassoCV
 from sklearn.model_selection import cross_val_score, train_test_split
 from sklearn.preprocessing import StandardScaler
 
 from kikolens.analyze.modellab import _splitter, build_preprocessor, make_pipeline, prepare_xy
+from kikolens.utils.sklearn_compat import logistic_regression
 
 METHODS = ("mutual information", "L1 model", "permutation", "random forest")
 
@@ -59,7 +60,7 @@ def score_columns(X: pd.DataFrame, y: pd.Series, task: str, seed: int = 42) -> p
         if task == "regression":
             coef = np.abs(LassoCV(cv=3, random_state=seed, max_iter=3000).fit(Z, y).coef_)
         else:
-            coef = np.abs(LogisticRegression(penalty="l1", solver="saga", C=0.3, max_iter=2000, random_state=seed).fit(Z, y).coef_).sum(axis=0)
+            coef = np.abs(logistic_regression("l1", C=0.3, solver="saga", max_iter=2000, random_state=seed).fit(Z, y).coef_).sum(axis=0)
     out["L1 model"] = _by_column(names, coef, columns)
 
     X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.3, random_state=seed,

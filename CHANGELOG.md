@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1
+
+* **Analyst:** the chat no longer accepts an answer that no tool produced. A model that tries to finish before running anything is sent back, and a request that no analysis can answer now gets an explicit "KikoLens has no analysis for that" with the reason. When the tools only approximate the question, the answer says so, and without a language model the general autopilot fallback now admits it did not match your words.
+* **Compatibility:** feature selection and the logistic tests work with scikit-learn 1.10, which removed `penalty` from `LogisticRegression`. The code runs on scikit-learn 1.4 to 1.10.
+
 ## 1.0.0
 
 First stable release. KikoLens is a private, local-first data analysis workbench: the data never leaves your machine, and the optional language-model features run on a local [Ollama](https://ollama.com/) server.
