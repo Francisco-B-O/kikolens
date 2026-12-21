@@ -57,7 +57,7 @@ def _show(turn: an.Turn, index: int) -> None:
             ui.note(turn.text, "medium")
         else:
             st.markdown(turn.text)
-        if turn.report is not None and not turn.report.used_model:
+        if turn.report is not None:
             for note in turn.report.notes:
                 st.caption(note)
         if turn.sql:

@@ -2,9 +2,9 @@ import numpy as np
 import pandas as pd
 import pytest
 from scipy import stats
-from sklearn.linear_model import LogisticRegression
 
 from kikolens.analyze import regression as rg
+from kikolens.utils.sklearn_compat import logistic_regression
 
 
 def housing(n=400, seed=0):
@@ -89,7 +89,7 @@ def churn(n=800, seed=0):
 def test_logit_matches_unpenalised_sklearn_and_reads_as_odds():
     df = churn()
     res = rg.logit(df, "left", ["tenure", "tickets"], positive="yes")
-    ref = LogisticRegression(penalty=None, max_iter=5000).fit(df[["tenure", "tickets"]], df["left"] == "yes")
+    ref = logistic_regression(None, max_iter=5000).fit(df[["tenure", "tickets"]], df["left"] == "yes")
     t = res["table"].set_index("term")
     assert t.loc["tenure", "coefficient"] == pytest.approx(ref.coef_[0][0], abs=1e-3)
     assert t.loc["tickets", "coefficient"] == pytest.approx(ref.coef_[0][1], abs=1e-3)

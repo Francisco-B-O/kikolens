@@ -155,6 +155,7 @@ class Report:
     answer: str = ""
     used_model: bool = True
     notes: list = field(default_factory=list)
+    unsupported: str = ""        # por qué ninguna herramienta puede responder a la pregunta (vacío si sí)
 
     def markdown(self) -> str:
         out = [f"# {self.goal}", "", self.answer, ""]
@@ -192,7 +193,8 @@ DONE SO FAR
 
 Answer with ONLY a JSON object, one of:
 {{"thought": "why this step", "tool": "<tool name>", "args": {{...}}}}   to run a tool (use column names exactly as written above)
-{{"thought": "why I can stop", "tool": "finish", "answer": "the answer for the user in plain language, citing the numbers found"}}   when you have enough.
+{{"thought": "why I can stop", "tool": "finish", "answer": "the answer for the user in plain language, citing only numbers returned by the tools", "exact": true, "limitation": ""}}   when you have enough. Set "exact" to false and say in "limitation" what is missing when the tools only approximate what was asked.
+{{"thought": "why", "tool": "unsupported", "reason": "what was asked and why no tool can do it"}}   if NO tool can answer the goal, not even approximately. Never invent numbers or run a tool just to look busy.
 Do not repeat a step that already ran. Use at most {MAX_STEPS} steps."""
 
 
@@ -206,12 +208,24 @@ def run_agent(df: pd.DataFrame, goal: str, llm: LLM, max_steps: int = MAX_STEPS,
         def check(obj):
             if not isinstance(obj, dict) or "tool" not in obj:
                 raise ValueError('The answer must be an object with a "tool" key.')
+            if obj["tool"] == "unsupported":
+                if not str(obj.get("reason", "")).strip():
+                    raise ValueError('"unsupported" needs a "reason".')
+                return obj
             if obj["tool"] == "finish":
+                if not report.steps:
+                    raise ValueError("You have not run any tool yet, so there are no results to report. Run a tool, or use \"unsupported\" if none can answer.")
                 return obj
             return {**obj, "args": validate_call(df, obj["tool"], obj.get("args", {}))}
         decision = llm.complete_json(_agent_prompt(df, goal, report.steps, samples), validate=check)
+        if decision["tool"] == "unsupported":
+            report.unsupported = str(decision["reason"]).strip()
+            report.answer = f"KikoLens has no analysis for that: {report.unsupported}"
+            break
         if decision["tool"] == "finish":
             report.answer = str(decision.get("answer", "")).strip()
+            if decision.get("exact") is False:
+                report.notes.append("Approximation: " + (str(decision.get("limitation", "")).strip() or "the tools do not answer this exactly."))
             break
         key = (decision["tool"], repr(sorted(decision["args"].items())))
         if key in seen:
@@ -255,7 +269,7 @@ def plan_offline(df: pd.DataFrame, goal: str) -> Report:
     numbers = [c for c, r in roles.items() if r == "number"]
     target = suggest_target(typed, roles)
     text = goal.lower()
-    tools, steps = _tools(), []
+    tools, steps, fallback = _tools(), [], False
     if re.search(r"forecast|predict(ion)? (the )?future|next (month|week|year)|projection", text) and dates and numbers:
         steps.append(("forecast", {"date": dates[0], "value": target if target in numbers else numbers[-1]}))
     elif re.search(r"\bwhy\b|changed|drop|fell|rose|increase|decrease", text) and dates and numbers:
@@ -266,8 +280,11 @@ def plan_offline(df: pd.DataFrame, goal: str) -> Report:
         steps.append(("profile", {}))
     else:
         steps.append(("autopilot", {}))
+        fallback = True
     report = Report(goal=goal.strip(), used_model=False,
                     notes=["The local language model is not available, so KikoLens picked an analysis from your words. Start Ollama for a real conversation."])
+    if fallback:
+        report.notes.append("Nothing in your words matched a specific analysis, so this is the general autopilot, not an answer to your exact question.")
     for name, args in steps:
         step = Step(name, args, "Chosen from keywords in the question.")
         try:
@@ -321,11 +338,12 @@ Answer with ONLY a JSON object, one of:
 {{"action": "chart", "spec": {{"kind": "bar|line|area|scatter|histogram|box|pie|heatmap", "x": "<column>", "y": "<column or null>", "color": "<column or null>", "agg": "sum|mean|median|min|max|count|nunique", "grain": "day|week|month|quarter|year or null", "filters": [{{"column": "<column>", "op": "==|!=|>|>=|<|<=|in|contains|between", "value": "<value>"}}], "top": <number or null>, "sort": "asc|desc|none", "title": "<title>"}}}}   to draw a chart
 {{"action": "sql", "sql": "<one read-only DuckDB SELECT on the table df>"}}   for a number, a list or a table
 {{"action": "analysis", "goal": "<what to find out>"}}   for why/what drives/forecast/segments/anything that needs statistics
-{{"action": "answer", "text": "<short answer>"}}   if no data work is needed (greetings, explaining a previous result)"""
+{{"action": "answer", "text": "<short answer>"}}   if no data work is needed (greetings, explaining a previous result)
+{{"action": "unsupported", "reason": "<why>"}}   if the request needs something KikoLens cannot do with this table (never guess numbers)"""
 
         def check(obj):
-            if not isinstance(obj, dict) or obj.get("action") not in ("chart", "sql", "analysis", "answer"):
-                raise ValueError('"action" must be chart, sql, analysis or answer.')
+            if not isinstance(obj, dict) or obj.get("action") not in ("chart", "sql", "analysis", "answer", "unsupported"):
+                raise ValueError('"action" must be chart, sql, analysis, answer or unsupported.')
             if obj["action"] == "chart":
                 chartspec.validate_spec(self.df, obj.get("spec"))
             if obj["action"] == "sql":
@@ -357,8 +375,12 @@ Answer with ONLY a JSON object, one of:
             elif action == "analysis":
                 turn.report = run_agent(self.df, decision.get("goal") or question, self.llm, samples=self.samples)
                 turn.text = turn.report.answer
+                if turn.report.unsupported:
+                    turn.action = "unsupported"
                 charted = [s for s in turn.report.steps if s.figure is not None]
                 turn.figure = charted[-1].figure if charted else None
+            elif action == "unsupported":
+                turn.text = f"KikoLens has no analysis for that: {str(decision.get('reason', '')).strip() or 'it is outside what it can compute.'}"
             else:
                 turn.text = str(decision.get("text", "")).strip() or "I have nothing to add."
         except (ValueError, LLMError) as e:
