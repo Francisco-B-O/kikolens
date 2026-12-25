@@ -6,6 +6,7 @@ import streamlit as st
 
 from kikolens.analyze import predict as pr
 from kikolens.dashboard import components as ui
+from kikolens.utils import safepickle
 from kikolens.utils.loaders import load_data
 
 TITLE = "Predict"
@@ -55,7 +56,7 @@ def _pick_model(df: pd.DataFrame):
     trust = st.checkbox("I trust this file", False, key="pd_trust")
     if file is not None and trust:
         try:
-            bundle = joblib.load(io.BytesIO(file.getvalue()))
+            bundle = safepickle.load(io.BytesIO(file.getvalue()))
             if not isinstance(bundle, dict) or pr.BUNDLE_KEY not in bundle:
                 raise ValueError("This is not a KikoLens model package.")
             return bundle, "file"

@@ -9,6 +9,9 @@ on:
     branches:
       - develop
 
+permissions:
+  contents: read
+
 jobs:
   lint:
     name: Lint
@@ -130,10 +133,34 @@ jobs:
           pip install mkdocs-material
           mkdocs build --strict
 
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    # Avisa de dependencias con vulnerabilidades conocidas; no bloquea porque una alerta nueva no es culpa del cambio que se revisa.
+    continue-on-error: true
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Audit the installed packages
+        run: |
+          pip install -e . pip-audit
+          pip-audit --skip-editable
+
   sonar:
     name: SonarCloud
     runs-on: ubuntu-latest
     needs: test
+    permissions:
+      contents: read
+      pull-requests: read
 
     steps:
       - name: Checkout code

@@ -2,8 +2,13 @@ services:
   kikolens:
     build: .
     container_name: kikolens_app
+    # Solo en esta máquina: el panel no tiene contraseña. Para abrirlo a la red, ponlo detrás de un proxy con autenticación.
     ports:
-      - "8501:8501"
+      - "127.0.0.1:8501:8501"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     environment:
       - OLLAMA_HOST=http://ollama:11434
       - OLLAMA_MODEL=${OLLAMA_MODEL:-llama3.2}
@@ -18,8 +23,11 @@ services:
       context: .
       dockerfile: Dockerfile.ollama
     container_name: kikolens_ollama
+    # Ollama no tiene autenticación: solo se publica en esta máquina (KikoLens lo alcanza por la red interna de compose).
     ports:
-      - "11434:11434"
+      - "127.0.0.1:11434:11434"
+    security_opt:
+      - no-new-privileges:true
     environment:
       # Cambia el modelo aquí si lo necesitas (ej: llama3.1, llama3.2:1b)
       - OLLAMA_MODEL=${OLLAMA_MODEL:-llama3.2}

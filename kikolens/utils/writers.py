@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from kikolens.utils.loaders import redact
+
 FORMATS = {".csv": "CSV", ".tsv": "TSV", ".xlsx": "Excel", ".json": "JSON", ".ndjson": "JSON lines", ".parquet": "Parquet",
            ".feather": "Feather"}
 EXCEL_MAX_ROWS = 1_048_575
@@ -108,7 +110,7 @@ def build_workbook(sheets: dict, notes: dict | None = None, title: str = "KikoLe
             ws.column_dimensions[letter].width = min(60, max(10, len(str(col)) + 2, int(typical) + 2))
             kind = data[col].dtype
             for cell in ws[letter][1:]:
-                if isinstance(cell.value, str) and cell.value[:1] in ("=", "+", "-", "@"):
+                if isinstance(cell.value, str) and cell.value[:1] in ("=", "+", "-", "@", "\t", "\r"):
                     cell.data_type = "s"          # texto, no fórmula
                 elif pd.api.types.is_float_dtype(kind):
                     cell.number_format = "#,##0.00##"
@@ -142,9 +144,9 @@ def write_database(df: pd.DataFrame, uri: str, table: str, if_exists: str = "fai
     except ValueError as e:
         raise ValueError(str(e)) from None
     except ImportError as e:
-        raise ValueError(f"The database driver is missing: {e}") from None
+        raise ValueError(f"The database driver is missing: {redact(e, uri)}") from None
     except Exception as e:
-        raise ValueError(f"Could not write to the database: {e}") from None
+        raise ValueError(f"Could not write to the database: {redact(e, uri)}") from None
     finally:
         try:
             engine.dispose()

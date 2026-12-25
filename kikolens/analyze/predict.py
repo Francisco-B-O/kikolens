@@ -16,6 +16,7 @@ from kikolens import __version__
 from kikolens.analyze.quality import infer_types
 from kikolens.config import home_dir
 from kikolens.pipeline.recipe import Recipe
+from kikolens.utils import safepickle
 from kikolens.utils.dtypes import expand_datetime_columns
 
 BUNDLE_KEY = "kikolens_model"
@@ -318,12 +319,12 @@ def save_bundle(bundle: dict, path=None, directory=None) -> Path:
 
 
 def load_bundle(path) -> dict:
-    """Abre un paquete. Lee un pickle: usar solo con archivos propios o de confianza."""
+    """Abre un paquete. Es un pickle: solo se aceptan las clases de un modelo, pero conviene abrir únicamente archivos propios o de confianza."""
     path = Path(path)
     if not path.is_file():
         raise ValueError(f"Model file not found: {path}")
     try:
-        bundle = joblib.load(path)
+        bundle = safepickle.load(path)
     except Exception as e:
         raise ValueError(f"Could not read the model file: {e}") from None
     if not isinstance(bundle, dict) or BUNDLE_KEY not in bundle:

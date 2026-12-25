@@ -4,6 +4,7 @@ la programe quien lo desee, y puede avisar a un webhook solo si se configura de 
 import json
 import os
 import re
+import shlex
 import shutil
 import sys
 import time
@@ -89,7 +90,12 @@ def create_monitor(name: str, source: str, baseline: pd.DataFrame | None = None,
         raise ValueError(f"A monitor called '{name}' already exists.")
     (folder / "runs").mkdir(parents=True)
     prepared.to_parquet(folder / "baseline.parquet", index=False)
-    (folder / "monitor.json").write_text(json.dumps(asdict(mon), indent=2, default=str), encoding="utf-8")
+    config_file = folder / "monitor.json"
+    config_file.write_text(json.dumps(asdict(mon), indent=2, default=str), encoding="utf-8")
+    try:
+        config_file.chmod(0o600)                                       # guarda la dirección del webhook, que es un secreto (en Windows no tiene efecto)
+    except OSError:
+        pass
     return mon
 
 
@@ -155,8 +161,9 @@ def _notify(url: str, record: dict) -> str | None:
     try:
         requests.post(url, json=summary, timeout=10).raise_for_status()
         return None
-    except requests.RequestException as e:
-        return f"Could not reach the webhook: {e}"
+    except requests.RequestException as e:                          # la dirección de un webhook es un secreto: el error de requests la repite, aquí no
+        status = getattr(getattr(e, "response", None), "status_code", None)
+        return f"Could not reach the webhook ({type(e).__name__}{f', HTTP {status}' if status else ''})."
 
 
 def run_check(mon: Monitor, data: pd.DataFrame | None = None, directory=None, notify: bool = True) -> dict:
@@ -289,8 +296,11 @@ def schedule_hint(mon: Monitor, every: str = "daily") -> str:
     if every not in EVERY:
         raise ValueError(f"Choose one of {list(EVERY)}.")
     cron, win = EVERY[every]
-    command = f'"{sys.executable}" -m kikolens.cli.main monitor run "{mon.name}"'
+    # El nombre que escribió la persona nunca entra en la orden tal cual: se usa el identificador (solo letras, cifras y guiones),
+    # que es lo que `monitor run` resuelve de todos modos, y lo demás se entrecomilla para el intérprete de órdenes.
+    command = f"{shlex.quote(sys.executable)} -m kikolens.cli.main monitor run {mon.slug}"
     home = os.getenv("KIKOLENS_HOME")
-    prefix = f"KIKOLENS_HOME={home} " if home else ""
+    prefix = f"KIKOLENS_HOME={shlex.quote(home)} " if home else ""
+    windows = f'"{sys.executable}" -m kikolens.cli.main monitor run {mon.slug}'.replace("'", "''")
     return (f"# Linux / macOS (crontab -e)\n{cron} {prefix}{command}\n\n"
-            f"# Windows (PowerShell)\nschtasks /Create /SC {win} /TN \"KikoLens {mon.name}\" /TR '{command}'")
+            f"# Windows (PowerShell)\nschtasks /Create /SC {win} /TN \"KikoLens {mon.slug}\" /TR '{windows}'")

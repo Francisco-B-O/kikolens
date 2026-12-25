@@ -2,11 +2,26 @@
 import os
 import tomllib
 from pathlib import Path
+from urllib.parse import urlparse
 
 DEFAULT_MODEL = "llama3.2"
 DEFAULT_HOST = "http://localhost:11434"
 CONFIG_NAME = "kikolens.toml"
 KNOWN = {"ollama": {"host", "model", "timeout"}, "dashboard": {"port", "language"}}
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def is_local(url) -> bool:
+    try:
+        return (urlparse(str(url)).hostname or "") in LOCAL_HOSTS
+    except ValueError:
+        return False
+
+
+def _foreign_host(path: Path, section: str, key: str, value) -> bool:
+    """El `kikolens.toml` de la carpeta actual puede venir de un proyecto descargado: no puede enviar los datos a otra máquina.
+    Para usar un servidor remoto, ponerlo en el archivo de usuario o en la variable de entorno OLLAMA_HOST."""
+    return path == Path.cwd() / CONFIG_NAME and (section, key) == ("ollama", "host") and not is_local(value)
 
 
 def config_files() -> list:
@@ -25,7 +40,7 @@ def settings() -> dict:
             continue
         for section, values in data.items():
             if section in KNOWN and isinstance(values, dict):
-                merged.setdefault(section, {}).update({k: v for k, v in values.items() if k in KNOWN[section]})
+                merged.setdefault(section, {}).update({k: v for k, v in values.items() if k in KNOWN[section] and not _foreign_host(path, section, k, v)})
     return merged
 
 
@@ -45,6 +60,8 @@ def problems() -> list:
                 found.append(f"{path}: unknown section [{section}]")
             elif isinstance(values, dict):
                 found += [f"{path}: unknown key '{k}' in [{section}]" for k in values if k not in KNOWN[section]]
+                found += [f"{path}: the remote [{section}] {k} is ignored in a folder's kikolens.toml; set OLLAMA_HOST or use {home_dir() / 'config.toml'}"
+                          for k, v in values.items() if k in KNOWN[section] and _foreign_host(path, section, k, v)]
     return found
 
 
@@ -91,6 +108,7 @@ def home_dir() -> Path:
 
 # Opciones de Streamlit: las usa `kikolens start` y están reflejadas en .streamlit/config.toml.
 STREAMLIT_OPTIONS = {
+    "server.address": "127.0.0.1",          # sin esto Streamlit escucha en todas las interfaces y el panel (sin clave) queda abierto a la red
     "browser.gatherUsageStats": False,
     "client.toolbarMode": "minimal",
     "theme.light.primaryColor": "#9a3412",
