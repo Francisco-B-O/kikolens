@@ -8,7 +8,7 @@ COPY kikolens/ ./kikolens/
 COPY .streamlit/ ./.streamlit/
 
 # Instalar el proyecto y todas sus dependencias. Las herramientas de compilación solo existen durante este paso.
-RUN apt-get update && apt-get install -y --no-install-recommends gcc g++ \
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends gcc g++ \
     && pip install --no-cache-dir -e . \
     && apt-get purge -y --auto-remove gcc g++ \
     && rm -rf /var/lib/apt/lists/*

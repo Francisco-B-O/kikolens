@@ -214,6 +214,36 @@ def test_a_remote_host_is_allowed_from_the_user_file_and_the_environment(tmp_pat
     assert config.ollama_host() == "http://ollama:11434"
 
 
+def test_a_webhook_address_is_not_repeated_in_its_error(monkeypatch):
+    import requests
+
+    def boom(url, **kwargs):
+        raise requests.ConnectionError(f"Max retries exceeded with url: {url}")
+
+    monkeypatch.setattr(requests, "post", boom)
+    shown = mt._notify("https://hooks.example.com/services/T0/B0/SECRETTOKEN", {"monitor": "m", "status": "alert", "time": "t", "alerts": []})
+    assert "SECRETTOKEN" not in shown and "ConnectionError" in shown
+
+
+def test_the_dashboard_listens_only_on_this_computer():
+    flags = config.streamlit_flags()
+    assert flags[flags.index("--server.address") + 1] == "127.0.0.1"
+
+
+def test_a_small_unauthorised_body_still_gets_a_clear_401():
+    server = _start(token="clave")
+    try:
+        import urllib.error
+        import urllib.request
+        request = urllib.request.Request(f"http://127.0.0.1:{server.server_address[1]}/datasets", data=b'{"rows": []}', method="POST")
+        with pytest.raises(urllib.error.HTTPError) as caught:
+            urllib.request.urlopen(request, timeout=10)
+        assert caught.value.code == 401
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 # ── Servidor de la API ───────────────────────────────────────────────────────
 def _start(**kwargs):
     server = api_server.make_server("127.0.0.1", 0, **kwargs)

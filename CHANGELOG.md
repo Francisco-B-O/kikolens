@@ -10,7 +10,9 @@ Security audit. Nothing here changes how a normal analysis works.
 * **Monitor:** the scheduling hint no longer pastes the monitor's name into a shell command.
 * **Credentials:** database passwords are removed from error messages, and a download larger than 500 MB is cut off.
 * **Local model:** a `kikolens.toml` in the current folder can no longer point the language model at a remote server (a downloaded project could have used it to receive summaries of your data). Use `OLLAMA_HOST` or the file in your user folder for a remote server.
-* **API server:** a request without the token is rejected before its body is read, idle connections time out, a symbolic link cannot leave the data folder, and `n` is capped.
+* **Dashboard:** `kikolens start` listened on every network interface (Streamlit's default), and the dashboard has no login and can open any local path. It now listens on `127.0.0.1`.
+* **Webhooks:** the error shown when a monitor webhook fails no longer repeats its address, which is often a secret.
+* **API server:** a request without the token is rejected without accepting a large body, idle connections time out, a symbolic link cannot leave the data folder, and `n` is capped.
 * **Packaging:** the Docker image runs as a normal user and the dashboard and Ollama ports are published only on this machine; CI and release jobs get the least permissions they need; a dependency audit and Docker updates were added; `defusedxml` protects Excel reading from XML attacks.
 
 ## 1.0.1

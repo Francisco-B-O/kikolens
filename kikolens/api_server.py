@@ -30,6 +30,7 @@ import pandas as pd
 from kikolens.analyze.predict import input_warnings, metadata, predict_frame
 
 MAX_BODY = 25_000_000
+UNAUTHORIZED_BODY = 1_000_000
 MAX_ROWS = 1_000_000
 MAX_DATASETS = 20
 MAX_JOBS = 200
@@ -292,6 +293,17 @@ def make_server(host: str = "127.0.0.1", port: int = 8000, token: str | None = N
         def _authorized(self) -> bool:
             return not token or hmac.compare_digest(self.headers.get("Authorization", "").encode(), f"Bearer {token}".encode())
 
+        def _discard_body(self) -> None:
+            """Un cuerpo pequeño se lee y se tira (si no, en Windows el cliente ve la conexión cortada en vez del 401); uno grande cierra la conexión."""
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                length = MAX_BODY
+            if 0 < length <= UNAUTHORIZED_BODY:
+                self.rfile.read(length)
+            elif length > 0:
+                self.close_connection = True
+
         def _body(self) -> dict:
             try:
                 length = int(self.headers.get("Content-Length", "0"))
@@ -320,8 +332,8 @@ def make_server(host: str = "127.0.0.1", port: int = 8000, token: str | None = N
                     return self._send(200, {"status": "ok"})
                 if method == "OPTIONS":
                     return self._send(204, {})
-                if not self._authorized():                                         # sin clave no se lee el cuerpo: no se gastan 25 MB en quien no puede usarlo
-                    self.close_connection = True
+                if not self._authorized():                                         # sin clave no se acepta un cuerpo grande
+                    self._discard_body()
                     raise ApiError(401, "Missing or wrong token.")
                 body = self._body() if method in ("POST", "DELETE") else {}
                 self._send(200, self._route(method, path, body, query))

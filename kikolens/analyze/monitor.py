@@ -156,8 +156,9 @@ def _notify(url: str, record: dict) -> str | None:
     try:
         requests.post(url, json=summary, timeout=10).raise_for_status()
         return None
-    except requests.RequestException as e:
-        return f"Could not reach the webhook: {e}"
+    except requests.RequestException as e:                          # la dirección de un webhook es un secreto: el error de requests la repite, aquí no
+        status = getattr(getattr(e, "response", None), "status_code", None)
+        return f"Could not reach the webhook ({type(e).__name__}{f', HTTP {status}' if status else ''})."
 
 
 def run_check(mon: Monitor, data: pd.DataFrame | None = None, directory=None, notify: bool = True) -> dict:

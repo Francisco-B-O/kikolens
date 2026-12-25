@@ -108,6 +108,7 @@ def home_dir() -> Path:
 
 # Opciones de Streamlit: las usa `kikolens start` y están reflejadas en .streamlit/config.toml.
 STREAMLIT_OPTIONS = {
+    "server.address": "127.0.0.1",          # sin esto Streamlit escucha en todas las interfaces y el panel (sin clave) queda abierto a la red
     "browser.gatherUsageStats": False,
     "client.toolbarMode": "minimal",
     "theme.light.primaryColor": "#9a3412",
