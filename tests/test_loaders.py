@@ -94,12 +94,22 @@ def test_url_download(monkeypatch):
     import requests
 
     class Resp:
+        headers = {}
         content = b"a,b\n1,2\n3,4\n"
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def iter_content(self, size):
+            yield self.content
 
         def raise_for_status(self):
             pass
 
-    monkeypatch.setattr(requests, "get", lambda url, timeout: Resp())
+    monkeypatch.setattr(requests, "get", lambda url, timeout, stream=False: Resp())
     assert load_data("https://example.com/data.csv").shape == (2, 2)
 
 

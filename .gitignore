@@ -15,5 +15,10 @@ coverage.xml
 .coverage
 .pytest_cache/
 *.pkl
+*.joblib
+*.klmodel
+*.kikolens
+*.pem
+*.key
 site/
 .claude/

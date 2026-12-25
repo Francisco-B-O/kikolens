@@ -157,10 +157,19 @@ def test_google_sheets_links_become_csv_downloads(monkeypatch):
         headers = {"content-type": "text/csv"}
         content = b"a,b\n1,2\n"
 
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def iter_content(self, size):
+            yield self.content
+
         def raise_for_status(self):
             pass
 
-    monkeypatch.setattr(requests, "get", lambda u, timeout: seen.update(url=u) or Reply())
+    monkeypatch.setattr(requests, "get", lambda u, timeout, stream=False: seen.update(url=u) or Reply())
     assert ld.load_data(url).shape == (1, 2) and seen["url"].endswith("gid=77")
     Reply.headers = {"content-type": "text/html; charset=utf-8"}
     with pytest.raises(ValueError, match="anyone with the link"):

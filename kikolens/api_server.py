@@ -30,6 +30,7 @@ import pandas as pd
 from kikolens.analyze.predict import input_warnings, metadata, predict_frame
 
 MAX_BODY = 25_000_000
+UNAUTHORIZED_BODY = 1_000_000
 MAX_ROWS = 1_000_000
 MAX_DATASETS = 20
 MAX_JOBS = 200
@@ -148,7 +149,7 @@ class Store:
             raise ApiError(400, "This server was not started with a data folder, so it cannot read files; send the rows or the csv text.")
         available = {entry.name: entry for entry in self.data_dir.iterdir() if entry.is_file()}      # lista permitida: el cliente elige entre lo que hay, no escribe una ruta
         target = available.get(name)
-        if target is None:
+        if target is None or not target.resolve().is_relative_to(self.data_dir):          # un enlace simbólico no puede sacar de la carpeta
             raise ApiError(404, "No such file in the data folder.")
         from kikolens.utils.loaders import load_data
         try:
@@ -178,6 +179,8 @@ def run_function(store: Store, name: str, dataset: str, args: dict, figures: boo
     if not isinstance(args, dict):
         raise ApiError(400, "'args' must be an object.")
     df = store.dataset(dataset)
+    if isinstance(args.get("n"), (int, float)) and not isinstance(args.get("n"), bool) and args["n"] > MAX_ROWS:
+        raise ApiError(400, f"'n' can be at most {MAX_ROWS:,}.")
     started = time.time()
     try:
         result = catalog[name]["fn"](df, **args)
@@ -259,6 +262,7 @@ def make_server(host: str = "127.0.0.1", port: int = 8000, token: str | None = N
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "KikoLens"
+        timeout = 30                                                 # una conexión que no envía nada no retiene el servidor
 
         def log_message(self, *args):
             pass
@@ -278,6 +282,7 @@ def make_server(host: str = "127.0.0.1", port: int = 8000, token: str | None = N
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
             if cors:
                 self.send_header("Access-Control-Allow-Origin", cors)
                 self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
@@ -287,6 +292,17 @@ def make_server(host: str = "127.0.0.1", port: int = 8000, token: str | None = N
 
         def _authorized(self) -> bool:
             return not token or hmac.compare_digest(self.headers.get("Authorization", "").encode(), f"Bearer {token}".encode())
+
+        def _discard_body(self) -> None:
+            """Un cuerpo pequeño se lee y se tira (si no, en Windows el cliente ve la conexión cortada en vez del 401); uno grande cierra la conexión."""
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                length = MAX_BODY
+            if 0 < length <= UNAUTHORIZED_BODY:
+                self.rfile.read(length)
+            elif length > 0:
+                self.close_connection = True
 
         def _body(self) -> dict:
             try:
@@ -316,9 +332,10 @@ def make_server(host: str = "127.0.0.1", port: int = 8000, token: str | None = N
                     return self._send(200, {"status": "ok"})
                 if method == "OPTIONS":
                     return self._send(204, {})
-                body = self._body() if method in ("POST", "DELETE") else {}        # siempre se lee el cuerpo antes de responder un error
-                if not self._authorized():
+                if not self._authorized():                                         # sin clave no se acepta un cuerpo grande
+                    self._discard_body()
                     raise ApiError(401, "Missing or wrong token.")
+                body = self._body() if method in ("POST", "DELETE") else {}
                 self._send(200, self._route(method, path, body, query))
             except ApiError as e:
                 self._send(e.status, {"error": e.message})

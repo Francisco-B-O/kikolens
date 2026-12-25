@@ -83,6 +83,8 @@ def check_home() -> dict:
 
 def check_ollama(timeout: float = 2.0) -> dict:
     host = config.ollama_host()
+    if not host.lower().startswith(("http://", "https://")):          # urlopen también abre file:// y otros esquemas
+        return {"name": "Ollama", "status": "warning", "detail": f"the address '{host}' must start with http:// or https://"}
     try:
         with urllib.request.urlopen(f"{host}/api/tags", timeout=timeout) as response:
             models = [m.get("name", "") for m in json.loads(response.read()).get("models", [])]

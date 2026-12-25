@@ -11,6 +11,7 @@ from kikolens.dashboard import components as ui
 from kikolens.dashboard import state
 from kikolens.pipeline.project import EXTENSION, load_project, save_project
 from kikolens.pipeline.recipe import Recipe
+from kikolens.utils import safepickle
 from kikolens.utils.loaders import load_data
 
 TITLE = "Project"
@@ -83,7 +84,7 @@ def _open_tab() -> None:
             ui.note(str(e), "high")
             return
         if project["models"]:
-            st.session_state.restored_models = {k: joblib.load(io.BytesIO(v)) for k, v in project["models"].items()}
+            st.session_state.restored_models = {k: safepickle.load(io.BytesIO(v)) for k, v in project["models"].items()}
             ui.note("Models restored. Find them in Predict.", "ok")
         st.rerun()
 

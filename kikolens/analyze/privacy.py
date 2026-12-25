@@ -2,6 +2,7 @@
 huella irreversible, y mide con k-anonimato cuánto se puede identificar a una persona por la combinación de sus datos.
 Todo ocurre en local. Las operaciones son pasos de receta, así que se repiten idénticas con datos nuevos."""
 import hashlib
+import secrets
 import re
 
 import numpy as np
@@ -128,6 +129,11 @@ def hash_column(df: pd.DataFrame, column: str, salt: str = "", length: int = 12)
 
     out = df.copy()
     out[column] = df[column].map(digest)
+    if out[column].nunique() < df[column].nunique():                  # una huella corta junta a personas distintas: se pierde la unión y el recuento
+        raise ValueError(f"Two different values in '{column}' got the same fingerprint. Use a larger length (now {length}).")
+    if not salt:
+        return out, (f"Replaced '{column}' with SHA-256 fingerprints WITHOUT a salt: values that are easy to guess (emails, phone numbers, ids) "
+                     "can be recovered by trying candidates. Add a salt.")
     return out, f"Replaced '{column}' with salted SHA-256 fingerprints."
 
 
@@ -138,6 +144,8 @@ ACTIONS = ("mask", "hash", "drop")
 def anonymize(df: pd.DataFrame, plan: dict, salt: str = ""):
     """`plan`: columna -> 'mask' | 'hash' | 'drop'. Devuelve (nuevo_df, pasos) con pasos (operación, parámetros, mensaje)."""
     steps = []
+    if not salt and "hash" in plan.values():
+        salt = secrets.token_hex(8)              # sin sal, un correo o un teléfono se recupera probando candidatos; la sal elegida queda en los pasos
     for column, action in plan.items():
         if action not in ACTIONS:
             raise ValueError(f"Action for '{column}' must be one of {ACTIONS}.")
