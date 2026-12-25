@@ -110,7 +110,7 @@ def build_workbook(sheets: dict, notes: dict | None = None, title: str = "KikoLe
             ws.column_dimensions[letter].width = min(60, max(10, len(str(col)) + 2, int(typical) + 2))
             kind = data[col].dtype
             for cell in ws[letter][1:]:
-                if isinstance(cell.value, str) and cell.value[:1] in ("=", "+", "-", "@"):
+                if isinstance(cell.value, str) and cell.value[:1] in ("=", "+", "-", "@", "\t", "\r"):
                     cell.data_type = "s"          # texto, no fórmula
                 elif pd.api.types.is_float_dtype(kind):
                     cell.number_format = "#,##0.00##"

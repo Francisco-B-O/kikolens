@@ -12,6 +12,9 @@ Security audit. Nothing here changes how a normal analysis works.
 * **Local model:** a `kikolens.toml` in the current folder can no longer point the language model at a remote server (a downloaded project could have used it to receive summaries of your data). Use `OLLAMA_HOST` or the file in your user folder for a remote server.
 * **Dashboard:** `kikolens start` listened on every network interface (Streamlit's default), and the dashboard has no login and can open any local path. It now listens on `127.0.0.1`.
 * **Webhooks:** the error shown when a monitor webhook fails no longer repeats its address, which is often a secret.
+* **Privacy:** fingerprinting a column with no salt (the default) was recoverable by trying candidate emails or phone numbers; `anonymize` now picks a random salt and keeps it in the recipe steps, and `hash_column` says so when it has none. A fingerprint so short that it merged different people is now refused instead of silently joining them.
+* **History:** deleting or opening a run took its id as a search pattern, so `*` matched every saved run; ids are now checked.
+* **Read-only SQL on external databases:** `nextval`, `setval`, `pg_sleep`, `FOR UPDATE` and similar (which change state or hold locks) are refused. `kikolens doctor` only contacts http(s) addresses. Excel cells that start with a tab or carriage return are stored as text too, and `monitor.json` (which holds the webhook) is made private on Linux and macOS.
 * **API server:** a request without the token is rejected without accepting a large body, idle connections time out, a symbolic link cannot leave the data folder, and `n` is capped.
 * **Packaging:** the Docker image runs as a normal user and the dashboard and Ollama ports are published only on this machine; CI and release jobs get the least permissions they need; a dependency audit and Docker updates were added; `defusedxml` protects Excel reading from XML attacks.
 

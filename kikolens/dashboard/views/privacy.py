@@ -25,7 +25,7 @@ def _scan(df: pd.DataFrame) -> None:
         plan[row["column"]] = st.selectbox(f"{row['column']} ({row['kind']})", list(ACTION_LABELS), index=0,
                                            format_func=lambda a: ACTION_LABELS[a], key=f"pv_a_{row['column']}")
     salt = st.text_input("Salt for fingerprints", "", key="pv_salt", type="password",
-                         help="Equal values get equal fingerprints, so counts and joins still work. The salt is saved in the "
+                         help="Leave it empty and a random one is chosen. Equal values get equal fingerprints, so counts and joins still work. The salt is saved in the "
                               "recipe: do not share the recipe if the fingerprints must stay unlinkable.")
     chosen = {c: a for c, a in plan.items() if a != "keep"}
     if st.button("Apply", key="pv_go", type="primary", disabled=not chosen):

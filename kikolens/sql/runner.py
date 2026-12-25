@@ -10,7 +10,9 @@ _ALLOWED_START = ("SELECT", "WITH", "VALUES", "DESCRIBE", "SUMMARIZE", "SHOW")
 _FORBIDDEN = re.compile(
     r"\b(INSERT|UPDATE|DELETE|DROP|CREATE|ALTER|ATTACH|DETACH|COPY|EXPORT|IMPORT|INSTALL|LOAD|PRAGMA|TRUNCATE|MERGE|CALL|GRANT|REVOKE|"
     r"VACUUM|CHECKPOINT|EXECUTE|INTO|OUTFILE|DUMPFILE)\b"
-    r"|\b(read_\w+|glob|parquet_scan|sniff_csv|load_file|pg_read_\w+|pg_ls_\w+|lo_import|lo_export|dblink\w*|query_to_xml|xp_cmdshell)\s*\(",
+    r"|\b(read_\w+|glob|parquet_scan|sniff_csv|load_file|pg_read_\w+|pg_ls_\w+|lo_import|lo_export|dblink\w*|query_to_xml|xp_cmdshell|"
+    r"nextval|setval|set_config|pg_sleep|pg_terminate_backend|pg_cancel_backend|pg_advisory_\w+|sleep|benchmark|get_lock|release_lock)\s*\("
+    r"|\bFOR\s+(UPDATE|SHARE|NO\s+KEY|KEY\s+SHARE)\b",
     re.IGNORECASE,
 )
 # La lista de arriba es una primera barrera; la que cuenta está en el motor: sin acceso a archivos ni a la red.

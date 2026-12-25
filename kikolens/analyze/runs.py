@@ -83,8 +83,15 @@ def list_runs(target: str | None = None, kind: str | None = None, directory=None
     return pd.DataFrame(rows)
 
 
+def _files_of(run_id: str, directory=None) -> list:
+    """Los archivos de una ejecución. El id es un texto hexadecimal: un comodín (`*`, `?`, `[`) en un patrón de búsqueda borraría todas."""
+    if not re.fullmatch(r"[0-9a-f]{4,32}", str(run_id)):
+        raise ValueError(f"No run with id '{run_id}'.")
+    return list(runs_dir(directory).glob(f"*-{run_id}.json"))
+
+
 def get_run(run_id: str, directory=None) -> dict:
-    for path in runs_dir(directory).glob(f"*-{run_id}.json"):
+    for path in _files_of(run_id, directory):
         record = _read(path)
         if record:
             return record
@@ -92,7 +99,7 @@ def get_run(run_id: str, directory=None) -> dict:
 
 
 def delete_run(run_id: str, directory=None) -> None:
-    found = list(runs_dir(directory).glob(f"*-{run_id}.json"))
+    found = _files_of(run_id, directory)
     if not found:
         raise ValueError(f"No run with id '{run_id}'.")
     for path in found:

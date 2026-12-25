@@ -90,7 +90,12 @@ def create_monitor(name: str, source: str, baseline: pd.DataFrame | None = None,
         raise ValueError(f"A monitor called '{name}' already exists.")
     (folder / "runs").mkdir(parents=True)
     prepared.to_parquet(folder / "baseline.parquet", index=False)
-    (folder / "monitor.json").write_text(json.dumps(asdict(mon), indent=2, default=str), encoding="utf-8")
+    config_file = folder / "monitor.json"
+    config_file.write_text(json.dumps(asdict(mon), indent=2, default=str), encoding="utf-8")
+    try:
+        config_file.chmod(0o600)                                       # guarda la dirección del webhook, que es un secreto (en Windows no tiene efecto)
+    except OSError:
+        pass
     return mon
 
 

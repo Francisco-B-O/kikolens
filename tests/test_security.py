@@ -1,4 +1,5 @@
 """Pruebas de la auditoría de seguridad: cada una reproduce un fallo que existió y comprueba que ya no ocurre."""
+import hashlib
 import io
 import os
 import pickle
@@ -119,6 +120,19 @@ def test_sql_still_works_from_a_csv_file(tmp_path):
 def test_more_forbidden_sql(query):
     with pytest.raises(ValueError):
         validate_read_only(query)
+
+
+@pytest.mark.parametrize("query", ["SELECT nextval('orders_id_seq')", "SELECT setval('s', 1)", "SELECT pg_sleep(60)", "SELECT SLEEP(60)",
+                                   "SELECT * FROM t FOR UPDATE", "SELECT * FROM t FOR SHARE", "SELECT set_config('x', 'y', false)"])
+def test_queries_that_change_state_or_lock_are_refused(query):
+    with pytest.raises(ValueError):
+        validate_read_only(query)
+
+
+def test_ordinary_queries_are_still_accepted():
+    for query in ("SELECT region, SUM(sales) FROM df GROUP BY region", "WITH a AS (SELECT 1) SELECT * FROM a", "SELECT * FROM df WHERE note = 'for update'",
+                  "SELECT \"load\" FROM df"):
+        assert validate_read_only(query)
 
 
 # ── Expresiones ──────────────────────────────────────────────────────────────
@@ -242,6 +256,52 @@ def test_a_small_unauthorised_body_still_gets_a_clear_401():
     finally:
         server.shutdown()
         server.server_close()
+
+
+# ── Privacidad ───────────────────────────────────────────────────────────────
+def test_anonymize_never_hashes_without_a_salt():
+    from kikolens.analyze import privacy as pv
+    df = pd.DataFrame({"email": ["ana@x.com", "luis@x.com", "ana@x.com"]})
+    plain = hashlib.sha256(b"ana@x.com").hexdigest()[:12]
+    new, steps = pv.anonymize(df, {"email": "hash"})
+    assert plain not in set(new["email"])                                    # el hash sin sal se recupera con un diccionario de correos
+    assert steps[0][1]["salt"] and new["email"].nunique() == 2              # y la sal elegida queda en la receta para poder repetirlo
+    again, _ = pv.anonymize(df, {"email": "hash"})
+    assert list(again["email"]) != list(new["email"])
+
+
+def test_a_short_fingerprint_that_merges_people_is_refused():
+    from kikolens.analyze import privacy as pv
+    df = pd.DataFrame({"id": [f"person-{i}" for i in range(20000)]})
+    with pytest.raises(ValueError, match="same fingerprint"):
+        pv.hash_column(df, "id", salt="s", length=6)
+    assert pv.hash_column(df, "id", salt="s", length=12)[0]["id"].nunique() == 20000
+    _, message = pv.hash_column(df.head(5), "id")
+    assert "WITHOUT a salt" in message
+
+
+# ── Historial de ejecuciones ─────────────────────────────────────────────────
+def test_a_wildcard_cannot_delete_every_run(tmp_path):
+    from kikolens.analyze import runs
+    folder = tmp_path / "runs"
+    folder.mkdir()
+    (folder / "20260101-aaaaaaaa.json").write_text('{"id": "aaaaaaaa"}', encoding="utf-8")
+    (folder / "20260102-bbbbbbbb.json").write_text('{"id": "bbbbbbbb"}', encoding="utf-8")
+    for hostile in ("*", "?", "[a-z]*", "../x", "aaaaaaaa/../..", ""):
+        with pytest.raises(ValueError):
+            runs.delete_run(hostile, folder)
+        with pytest.raises(ValueError):
+            runs.get_run(hostile, folder)
+    assert len(list(folder.glob("*.json"))) == 2
+    runs.delete_run("aaaaaaaa", folder)
+    assert [p.name for p in folder.glob("*.json")] == ["20260102-bbbbbbbb.json"]
+
+
+def test_doctor_only_contacts_http_addresses(monkeypatch):
+    from kikolens import doctor
+    monkeypatch.setenv("OLLAMA_HOST", "file:///etc/passwd")
+    result = doctor.check_ollama()
+    assert result["status"] == "warning" and "http" in result["detail"]
 
 
 # ── Servidor de la API ───────────────────────────────────────────────────────
