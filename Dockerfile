@@ -2,19 +2,23 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-# Instalar dependencias del sistema necesarias para algunas librerías Python
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    gcc \
-    g++ \
-    && rm -rf /var/lib/apt/lists/*
-
 # Copiar solo lo necesario para instalar dependencias primero (mejor cache)
 COPY pyproject.toml README.md ./
 COPY kikolens/ ./kikolens/
 COPY .streamlit/ ./.streamlit/
 
-# Instalar el proyecto y todas sus dependencias
-RUN pip install --no-cache-dir -e .
+# Instalar el proyecto y todas sus dependencias. Las herramientas de compilación solo existen durante este paso.
+RUN apt-get update && apt-get install -y --no-install-recommends gcc g++ \
+    && pip install --no-cache-dir -e . \
+    && apt-get purge -y --auto-remove gcc g++ \
+    && rm -rf /var/lib/apt/lists/*
+
+# No ejecutar como root: si algo fallara, el contenedor no tendría privilegios.
+RUN useradd --create-home --uid 10001 kiko \
+    && mkdir -p /app/kikolens_output \
+    && chown -R kiko:kiko /app/kikolens_output
+USER kiko
+ENV KIKOLENS_HOME=/home/kiko/.kikolens
 
 # Puerto de Streamlit
 EXPOSE 8501

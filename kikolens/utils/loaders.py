@@ -11,6 +11,16 @@ SQL_PREFIXES = ("postgresql://", "postgres://", "mysql://", "sqlite:", "oracle:/
 REMOTE_PREFIXES = ("s3://", "gs://", "gcs://", "az://", "abfs://")
 _SHEETS = re.compile(r"^https?://docs\.google\.com/spreadsheets/d/([A-Za-z0-9_-]+)")
 SUPPORTED_EXTENSIONS = (".csv", ".tsv", ".json", ".ndjson", ".jsonl", ".xlsx", ".xls", ".parquet")
+MAX_DOWNLOAD_BYTES = 500_000_000
+
+
+def redact(message, uri: str = "") -> str:
+    """El texto de un error sin la contraseña de la dirección de la base de datos (SQLAlchemy suele repetir la dirección entera)."""
+    text = str(message)
+    secrets = {m.group(1) for m in re.finditer(r"://[^:/@\s]*:(\S+)@", f"{uri} {text}")}
+    for secret in sorted(secrets, key=len, reverse=True):
+        text = text.replace(secret, "***")
+    return text
 
 
 def _read_json(source) -> pd.DataFrame:
@@ -97,7 +107,7 @@ def _database(uri: str, action):
     except ValueError:
         raise
     except Exception as e:
-        raise ValueError(f"Database connection failed: {e}")
+        raise ValueError(f"Database connection failed: {redact(e, uri)}") from None
 
 
 def _load_remote(url: str) -> pd.DataFrame:
@@ -161,13 +171,18 @@ def _load_from_url(url: str) -> pd.DataFrame:
     if Path(name).suffix.lower() not in SUPPORTED_EXTENSIONS:
         raise ValueError(f"Unsupported URL format: {url}")
     try:
-        response = requests.get(sheets or url, timeout=60)
-        response.raise_for_status()
+        with requests.get(sheets or url, timeout=60, stream=True) as response:
+            response.raise_for_status()
+            if sheets and "text/html" in response.headers.get("content-type", ""):
+                raise ValueError("Google Sheets did not give the data. Share the sheet so that anyone with the link can view it.")
+            content = bytearray()
+            for chunk in response.iter_content(1 << 20):
+                content += chunk
+                if len(content) > MAX_DOWNLOAD_BYTES:
+                    raise ValueError(f"The download is larger than {MAX_DOWNLOAD_BYTES // 1_000_000} MB; download it and open the file instead.")
     except requests.RequestException as e:
-        raise ValueError(f"Could not download {url}: {e}")
-    if sheets and "text/html" in response.headers.get("content-type", ""):
-        raise ValueError("Google Sheets did not give the data. Share the sheet so that anyone with the link can view it.")
-    return _read_by_extension(name, io.BytesIO(response.content))
+        raise ValueError(f"Could not download {redact(url)}: {redact(e, url)}") from None
+    return _read_by_extension(name, io.BytesIO(bytes(content)))
 
 
 def load_data(source, sheet=None, table: str | None = None, query: str | None = None) -> pd.DataFrame:

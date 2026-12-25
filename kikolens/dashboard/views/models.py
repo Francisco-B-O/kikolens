@@ -1,10 +1,10 @@
-import joblib
 import pandas as pd
 import streamlit as st
 
 from kikolens.analyze.automl import run_automl_analysis
 from kikolens.dashboard import components as ui
 from kikolens.dashboard.views import _modeling as modeling
+from kikolens.utils import safepickle
 
 TITLE = "Models"
 SUBTITLE = "Classical machine learning, chosen and explained automatically."
@@ -22,9 +22,10 @@ def render(df: pd.DataFrame) -> None:
     elif mode == "Import trained model":
         upload = st.file_uploader("Upload a .pkl file", type=["pkl"], key="aml_pkl")
         st.caption("Only load files you created yourself. A .pkl file can run code when opened.")
-        if upload:
+        trust = st.checkbox("I trust this file", False, key="aml_pkl_trust")
+        if upload and trust:
             try:
-                imported = joblib.load(upload)
+                imported = safepickle.load(upload)
             except Exception as e:
                 ui.note(f"Could not read the model: {e}", "high")
 

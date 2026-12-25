@@ -4,6 +4,7 @@ la programe quien lo desee, y puede avisar a un webhook solo si se configura de 
 import json
 import os
 import re
+import shlex
 import shutil
 import sys
 import time
@@ -289,8 +290,11 @@ def schedule_hint(mon: Monitor, every: str = "daily") -> str:
     if every not in EVERY:
         raise ValueError(f"Choose one of {list(EVERY)}.")
     cron, win = EVERY[every]
-    command = f'"{sys.executable}" -m kikolens.cli.main monitor run "{mon.name}"'
+    # El nombre que escribió la persona nunca entra en la orden tal cual: se usa el identificador (solo letras, cifras y guiones),
+    # que es lo que `monitor run` resuelve de todos modos, y lo demás se entrecomilla para el intérprete de órdenes.
+    command = f"{shlex.quote(sys.executable)} -m kikolens.cli.main monitor run {mon.slug}"
     home = os.getenv("KIKOLENS_HOME")
-    prefix = f"KIKOLENS_HOME={home} " if home else ""
+    prefix = f"KIKOLENS_HOME={shlex.quote(home)} " if home else ""
+    windows = f'"{sys.executable}" -m kikolens.cli.main monitor run {mon.slug}'.replace("'", "''")
     return (f"# Linux / macOS (crontab -e)\n{cron} {prefix}{command}\n\n"
-            f"# Windows (PowerShell)\nschtasks /Create /SC {win} /TN \"KikoLens {mon.name}\" /TR '{command}'")
+            f"# Windows (PowerShell)\nschtasks /Create /SC {win} /TN \"KikoLens {mon.slug}\" /TR '{windows}'")

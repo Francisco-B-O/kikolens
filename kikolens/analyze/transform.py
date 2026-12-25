@@ -54,7 +54,10 @@ def _evaluate(node, env, depth=0):
     if isinstance(node, ast.Expression):
         return ev(node.body)
     if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
-        return node.value
+        try:
+            return np.float64(node.value)      # nunca enteros de Python: `9**9**9**9` los calcularía hasta agotar la memoria
+        except OverflowError:
+            raise ValueError("A number in the expression is too large.") from None
     if isinstance(node, ast.Name):
         if node.id not in env:
             raise ValueError(f"Unknown column or name '{node.id}'.")
@@ -95,6 +98,8 @@ def evaluate_expression(df: pd.DataFrame, expression: str) -> pd.Series:
         tree = ast.parse(source, mode="eval")
     except SyntaxError as e:
         raise ValueError(f"The expression is not valid: {e.msg}.") from None
+    except (RecursionError, MemoryError, ValueError):
+        raise ValueError("The expression is not valid or is too deeply nested.") from None
     with np.errstate(all="ignore"):
         result = _evaluate(tree, env)
     if np.isscalar(result):

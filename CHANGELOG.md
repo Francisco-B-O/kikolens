@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+Security audit. Nothing here changes how a normal analysis works.
+
+* **Models:** opening a model file (`.klmodel`, `.pkl`, a model inside a `.kikolens` project) now uses a restricted loader that only accepts the classes of a model (scikit-learn, numpy, pandas, scipy...) and refuses `os.system`, `subprocess`, `eval`, file readers and the like. It is defence in depth, not a sandbox: only open models you trust. The "Import trained model" option now asks you to confirm trust, like the others.
+* **SQL:** a query could read any file on the machine with `SELECT * FROM '/path/file.csv'`, which matters because the chat runs SQL written by a language model. The engine is now locked down after the data is loaded (no file or network access, no Python variables), and the list of forbidden statements and functions is wider.
+* **Formulas:** `9**9**9**9` no longer hangs the process; numbers are floats, so huge results become empty values, and deeply nested formulas are refused.
+* **Monitor:** the scheduling hint no longer pastes the monitor's name into a shell command.
+* **Credentials:** database passwords are removed from error messages, and a download larger than 500 MB is cut off.
+* **Local model:** a `kikolens.toml` in the current folder can no longer point the language model at a remote server (a downloaded project could have used it to receive summaries of your data). Use `OLLAMA_HOST` or the file in your user folder for a remote server.
+* **API server:** a request without the token is rejected before its body is read, idle connections time out, a symbolic link cannot leave the data folder, and `n` is capped.
+* **Packaging:** the Docker image runs as a normal user and the dashboard and Ollama ports are published only on this machine; CI and release jobs get the least permissions they need; a dependency audit and Docker updates were added; `defusedxml` protects Excel reading from XML attacks.
+
 ## 1.0.1
 
 * **Analyst:** the chat no longer accepts an answer that no tool produced. A model that tries to finish before running anything is sent back, and a request that no analysis can answer now gets an explicit "KikoLens has no analysis for that" with the reason. When the tools only approximate the question, the answer says so, and without a language model the general autopilot fallback now admits it did not match your words.
