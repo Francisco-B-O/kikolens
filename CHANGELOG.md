@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.2
 
 Security audit. Nothing here changes how a normal analysis works.
 
