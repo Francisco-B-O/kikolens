@@ -170,7 +170,8 @@ def test_schedule_hint_ignores_a_hostile_name(tmp_path):
 def test_passwords_are_removed_from_errors():
     uri = "postgresql://kiko:s3cr3t@@db.example.com:5432/shop"
     shown = loaders.redact(f"Could not parse '{uri}'", uri)
-    assert "s3cr3t" not in shown and "db.example.com" in shown
+    assert shown == "Could not parse 'postgresql://kiko:***@db.example.com:5432/shop'"
+    assert loaders.redact("://:" * 20000 + "x") == "://:" * 20000 + "x"          # una entrada patológica se procesa al instante
 
 
 def test_a_failed_connection_does_not_leak_the_password():

@@ -17,7 +17,15 @@ MAX_DOWNLOAD_BYTES = 500_000_000
 def redact(message, uri: str = "") -> str:
     """El texto de un error sin la contraseña de la dirección de la base de datos (SQLAlchemy suele repetir la dirección entera)."""
     text = str(message)
-    secrets = {m.group(1) for m in re.finditer(r"://[^:/@\s]*:(\S+)@", f"{uri} {text}")}
+    secrets = set()
+    for token in f"{uri} {text}".split():                                  # recorrido lineal: una regex aquí sería vulnerable a entradas patológicas
+        start = token.find("://")
+        if start < 0 or "@" not in token:
+            continue
+        userinfo = token[start + 3:token.rindex("@")]
+        user, colon, password = userinfo.partition(":")
+        if colon and password and "/" not in user:
+            secrets.add(password)
     for secret in sorted(secrets, key=len, reverse=True):
         text = text.replace(secret, "***")
     return text
